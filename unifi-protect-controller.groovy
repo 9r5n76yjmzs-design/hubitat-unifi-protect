@@ -14,7 +14,7 @@ import groovy.json.JsonOutput
 import groovy.transform.Field
 
 @Field static final String DRIVER_NAME = 'UniFi Protect Controller'
-@Field static final String DRIVER_VERSION = '0.5.0'
+@Field static final String DRIVER_VERSION = '0.5.1'
 @Field static final String NAMESPACE = 'dailous'
 @Field static final String VIEWPORT_DRIVER = 'UniFi Protect Viewport'
 @Field static final String DOORBELL_DRIVER = 'UniFi Protect Doorbell'
@@ -80,6 +80,7 @@ void uninstalled() {
 
 void initialize() {
     unschedule('refresh')
+    unschedule('restartRealtime')
     closeSocket()
     removeRetiredStates()
     if (consoleIp?.trim() && !isIPv4(consoleIp)) {
@@ -94,6 +95,8 @@ void initialize() {
         state.reconnectSeconds = RECONNECT_MIN_SECONDS
         // Give the old connection time to report that it closed before opening the new one.
         runIn 2, 'connectSocket'
+        // Backstop for connections that die without the hub noticing (see restartRealtime).
+        runEvery1Hour 'restartRealtime'
     }
     switch ("${pollMinutes ?: '5'}") {
         case '1': runEvery1Minute 'refresh'; break
@@ -255,6 +258,19 @@ void connectSocket() {
         log_error "Could not open the real-time connection: ${e.message}"
         socketLost()
     }
+}
+
+// Reopens both real-time connections: this one and the Event Stream's. A console reboot can leave a connection
+// that the hub still reports as open but that delivers nothing, so rings are lost (#18). This runs when Protect
+// becomes reachable again after an outage, and hourly as a backstop for restarts that polling doesn't see.
+// The Event Stream is restarted by refresh() once this connection opens (handleCameras -> updateEventStream).
+void restartRealtime() {
+    if (!isConfigured() || realtimeEnable == false) return
+    log_info 'Reopening the real-time connections'
+    closeSocket()
+    state.reconnectSeconds = RECONNECT_MIN_SECONDS
+    // Give the old connection time to report that it closed before opening the new one.
+    runIn 2, 'connectSocket'
 }
 
 void reconnectSocket() {
@@ -709,7 +725,8 @@ private Object apiResult(response, String what) {
 // Updates apiStatus and, when it changes, pushes it to every child device so children
 // show when the controller can no longer reach Protect (for example, a revoked API key).
 private void setApiStatus(String value) {
-    boolean changed = "${device.currentValue('apiStatus', true)}" != value
+    String previous = "${device.currentValue('apiStatus', true)}"
+    boolean changed = previous != value
     sendState 'apiStatus', value
     if (!changed) return
     if (value == 'ok') log_info 'API status is ok'
@@ -720,6 +737,8 @@ private void setApiStatus(String value) {
             log_debug "${child.displayName} does not accept apiStatus updates: ${e.message}"
         }
     }
+    // Protect is back after an outage, usually a console reboot: the open connections can't be trusted.
+    if (value == 'ok' && previous in ['unreachable', 'error']) restartRealtime()
 }
 
 // Sends an attribute event with a description, as Hubitat shows in the device's Events list.
