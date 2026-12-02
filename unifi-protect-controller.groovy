@@ -14,7 +14,7 @@ import groovy.json.JsonOutput
 import groovy.transform.Field
 
 @Field static final String DRIVER_NAME = 'UniFi Protect Controller'
-@Field static final String DRIVER_VERSION = '0.5.1'
+@Field static final String DRIVER_VERSION = '0.5.2'
 @Field static final String NAMESPACE = 'dailous'
 @Field static final String VIEWPORT_DRIVER = 'UniFi Protect Viewport'
 @Field static final String DOORBELL_DRIVER = 'UniFi Protect Doorbell'
@@ -190,7 +190,30 @@ void componentEvent(Map msg) {
         case AUDIO_EVENT:
             routeAudio(msg.type as String, item)
             break
+        default:
+            logUnroutedEvent(msg.type as String, item)
     }
+}
+
+// Debug-only note of an event type the controller doesn't use yet, so you can see which types the
+// console actually sends (for example nfcCardScanned or fingerprintIdentified). Only the type, the
+// change and the camera ID are written, plus whether metadata carries a ulpId (yes/no). The payload
+// and any identifier are never logged.
+private void logUnroutedEvent(String change, Map item) {
+    if (!logEnable) return
+    String type = safeToken(item?.type)
+    String device = isProtectId(item?.device as String) ? item.device : 'unknown'
+    String text = "Unrouted event ${type} (${safeToken(change)}) from camera ${device}"
+    Map meta = item?.metadata instanceof Map ? item.metadata as Map : null
+    Map credential = (meta?.fingerprint ?: meta?.nfc) instanceof Map ? (meta.fingerprint ?: meta.nfc) as Map : null
+    if (credential != null) text += "; ulpId ${credential.ulpId ? 'present' : 'absent'}"
+    log_debug text
+}
+
+// Letters and digits only, at most 40 characters, so a value from Protect can't inject into the log.
+private String safeToken(Object value) {
+    String s = "${value ?: ''}".replaceAll(/[^A-Za-z0-9]/, '')
+    return s ? s.take(40) : 'unknown'
 }
 
 private void routeRing(String change, Map item) {
