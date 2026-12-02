@@ -12,14 +12,12 @@
 import groovy.transform.Field
 
 @Field static final String DRIVER_NAME = 'UniFi Protect Doorbell'
-@Field static final String DRIVER_VERSION = '0.2.0'
+@Field static final String DRIVER_VERSION = '0.2.1'
 @Field static final Integer RING_BUTTON = 1
 @Field static final Integer PACKAGE_BUTTON = 2
 @Field static final Integer NUMBER_OF_BUTTONS = 2
 // How many Protect package events are remembered, so an event that is updated several times is reported once.
 @Field static final Integer PACKAGE_EVENT_MEMORY = 20
-@Field static final String DEFAULT_PACKAGE_QUIET_MINUTES = '0'
-@Field static final Map<String, String> PACKAGE_QUIET_OPTIONS = ['0':'Report every detection', '1':'1 minute', '5':'5 minutes', '15':'15 minutes', '60':'1 hour']
 
 metadata {
     definition(name:DRIVER_NAME, namespace:'dailous', author:'Michael Dailous', importUrl:'https://raw.githubusercontent.com/9r5n76yjmzs-design/hubitat-unifi-protect/main/component/unifi-protect-doorbell.groovy') {
@@ -34,7 +32,6 @@ metadata {
     }
 
     preferences {
-        input name:'packageQuietMinutes', type:'enum', title:'After a package is reported, ignore further package detections for', description:'Off by default. Only needed if Protect reports the same package more than once. Rings are never held back.', options:PACKAGE_QUIET_OPTIONS, defaultValue:DEFAULT_PACKAGE_QUIET_MINUTES, required:true
         input name:'logEnable', type:'bool', title:'Enable debug logging (turns off after 30 minutes)', defaultValue:false
         input name:'txtEnable', type:'bool', title:'Enable description text logging', defaultValue:true
     }
@@ -50,6 +47,7 @@ void updated() {
     unschedule('logsOff')
     if (logEnable) runIn 1800, 'logsOff'
     sendNumberOfButtons()
+    removeRetiredValues()
 }
 
 // Debug logging switches itself off after 30 minutes, so it isn't left on by accident.
@@ -86,9 +84,8 @@ void parseRing(Map ring) {
 }
 
 // Called by the controller when a Protect smart detection on this doorbell includes a package.
-// Protect updates the same event several times, so each event ID is reported once. Should Protect also
-// raise new events for a package that is still at the door, further detections can be ignored for
-// a time chosen in Preferences (off by default).
+// Protect updates the same event several times, so each event ID is reported once. A hub test showed that
+// Protect raises one event per package, so every new event is reported.
 void parsePackage(Map detection) {
     String id = detection.id ? "${detection.id}" : null
     List<String> seen = (state.packageEventIds ?: []) as List<String>
@@ -97,13 +94,6 @@ void parsePackage(Map detection) {
         seen << id
         state.packageEventIds = seen.takeRight(PACKAGE_EVENT_MEMORY)
     }
-    Long quietMs = packageQuietMinutesValue() * 60000L
-    Long sinceLast = now() - ((state.lastPackageAt ?: 0L) as Long)
-    if (quietMs > 0 && sinceLast >= 0 && sinceLast < quietMs) {
-        if (logEnable) log.debug "${device.displayName}: package detected again ${sinceLast.intdiv(1000L)} seconds after the last report; ignored"
-        return
-    }
-    state.lastPackageAt = now()
     String time = formatTime(detection.start)
     sendEvent name:'lastPackage', value:time, descriptionText:"${device.displayName} lastPackage is ${time}"
     sendPushed(PACKAGE_BUTTON, 'package detected', true)
@@ -152,9 +142,11 @@ private void sendPushed(Integer button, String how, boolean physical) {
     if (txtEnable) log.info text
 }
 
-private Integer packageQuietMinutesValue() {
-    String chosen = "${packageQuietMinutes ?: DEFAULT_PACKAGE_QUIET_MINUTES}"
-    return PACKAGE_QUIET_OPTIONS.containsKey(chosen) ? (chosen as Integer) : (DEFAULT_PACKAGE_QUIET_MINUTES as Integer)
+// Doorbell 0.2.0 had a preference to ignore repeat package detections, and kept the time of the last report
+// in state. Neither is used any more; both are removed when Preferences are saved.
+private void removeRetiredValues() {
+    device.removeSetting('packageQuietMinutes')
+    state.remove('lastPackageAt')
 }
 
 // Protect gives event times in milliseconds; without one, the hub's current time is used.

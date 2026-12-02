@@ -10,7 +10,7 @@ Hubitat Elevation drivers for UniFi Protect, built on Ubiquiti's **official loca
 |---|---|---|---|
 | UniFi Protect Controller | [`unifi-protect-controller.groovy`](unifi-protect-controller.groovy) | Parent device. Holds the console address and API key, reads liveviews, viewers and cameras, creates child devices, keeps a real-time connection. | 0.5.0; glass-break routing not yet hub-tested |
 | UniFi Protect Viewport | [`component/unifi-protect-viewport.groovy`](component/unifi-protect-viewport.groovy) | One device per Protect viewer (e.g. a ViewPort). Shows the current liveview and switches liveviews. | 0.1.2, hub-tested |
-| UniFi Protect Doorbell | [`component/unifi-protect-doorbell.groovy`](component/unifi-protect-doorbell.groovy) | One device per doorbell camera. Reports each ring as button 1 pushed and each package detection as button 2 pushed. | 0.2.0, hub-tested |
+| UniFi Protect Doorbell | [`component/unifi-protect-doorbell.groovy`](component/unifi-protect-doorbell.groovy) | One device per doorbell camera. Reports each ring as button 1 pushed and each package detection as button 2 pushed. | 0.2.1; 0.2.0 hub-tested |
 | UniFi Protect Glass Break | [`component/unifi-protect-glass-break.groovy`](component/unifi-protect-glass-break.groovy) | One device per camera that can recognize breaking glass. Reports a glass break as a shock sensor, for Hubitat Safety Monitor, and shows the camera's sound detections. | 0.1.0, not yet hub-tested |
 | UniFi Protect Event Stream | [`component/unifi-protect-event-stream.groovy`](component/unifi-protect-event-stream.groovy) | Created automatically. Keeps the one live connection to Protect's events feed and passes events to the controller. | 0.1.1, hub-tested |
 
@@ -95,7 +95,7 @@ Rings arrive through Protect's official events feed (`/v1/subscribe/events`, `ri
 When the doorbell camera's smart detection sees a package (a `smartDetectZone` event whose `smartDetectTypes` include `package`), the Doorbell reports **button 2 pushed** and sets `lastPackage`. It arrives on the same events feed as rings. Package detection has to be switched on for the camera in Protect, and the camera has to support it.
 
 - **Each Protect event is reported once.** Protect sends the same event again as it changes or ends; those repeats are dropped.
-- **Every new Protect event is reported.** Protect is expected to raise one event when a new package arrives. If it turns out to report the same package more than once, Preferences has an ignore time (off by default). Rings are never held back.
+- **Every new Protect event is reported.** Protect raises one event when a new package arrives (confirmed in a hub test), so nothing else is filtered.
 - **The driver only reports.** What happens next is up to your automations, for example:
   - *Show the door:* install [Package Notification](https://github.com/9r5n76yjmzs-design/hubitat-package-notification), an extension to [Doorbell Display](https://github.com/9r5n76yjmzs-design/hubitat-doorbell-display). When button 2 is pushed it runs **Push** with button 1 on the Doorbell, so Doorbell Display shows the door. Everything else that reacts to a ring runs too.
   - Anything else Hubitat can do on a button press: a notification, a light, a chime.
@@ -106,7 +106,7 @@ Doorbells are found by their model name: Protect has no doorbell flag, so any ca
 
 Commands:
 - **Push** with button 1: simulates a ring from Hubitat, for testing automations without pressing the doorbell.
-- **Push** with button 2: simulates a package detection. Test presses are never held back by the ignore time.
+- **Push** with button 2: simulates a package detection.
 - **Refresh**: re-read this camera from Protect.
 
 ## Glass Break device
