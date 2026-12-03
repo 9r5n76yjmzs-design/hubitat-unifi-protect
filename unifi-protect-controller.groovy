@@ -14,7 +14,7 @@ import groovy.json.JsonOutput
 import groovy.transform.Field
 
 @Field static final String DRIVER_NAME = 'UniFi Protect Controller'
-@Field static final String DRIVER_VERSION = '0.5.2'
+@Field static final String DRIVER_VERSION = '0.6.0'
 @Field static final String NAMESPACE = 'dailous'
 @Field static final String VIEWPORT_DRIVER = 'UniFi Protect Viewport'
 @Field static final String DOORBELL_DRIVER = 'UniFi Protect Doorbell'
@@ -33,6 +33,10 @@ import groovy.transform.Field
 @Field static final String PACKAGE_DETECTION = 'package'
 @Field static final String AUDIO_EVENT = 'smartAudioDetect'
 @Field static final String GLASS_BREAK = 'alrmGlassBreak'
+@Field static final String NFC_EVENT = 'nfcCardScanned'
+@Field static final String FINGERPRINT_EVENT = 'fingerprintIdentified'
+// UniFi Identity user IDs: letters, digits and hyphens (a GUID in practice), at most 64 characters.
+@Field static final String ULP_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/
 // The sounds Protect 7.4 cameras can recognize (smartDetectAudioTypes); anything else in an event is dropped.
 @Field static final List<String> AUDIO_TYPES = ['alrmSmoke', 'alrmCmonx', 'alrmSiren', 'alrmBabyCry', 'alrmSpeak', 'alrmBark', 'alrmBurglar', 'alrmCarHorn', 'alrmGlassBreak']
 @Field static final Integer EVENT_ID_MAX_LENGTH = 64
@@ -176,8 +180,8 @@ void componentEventStreamStatus(String value) {
 }
 
 // Called by the Event Stream child with each Protect event; routes it to the child it belongs to.
-// Doorbell rings, doorbell package detections and sound detections on cameras with a Glass Break device
-// are used; every other event is dropped here.
+// Doorbell rings, package detections, NFC and fingerprint scans, and sound detections on cameras with a
+// Glass Break device are used; every other event is dropped here.
 void componentEvent(Map msg) {
     Map item = msg.item as Map
     switch (item?.type) {
@@ -189,6 +193,12 @@ void componentEvent(Map msg) {
             break
         case AUDIO_EVENT:
             routeAudio(msg.type as String, item)
+            break
+        case NFC_EVENT:
+            routeAccessScan(msg.type as String, item, 'nfc', 'nfc')
+            break
+        case FINGERPRINT_EVENT:
+            routeAccessScan(msg.type as String, item, 'fingerprint', 'fingerprint')
             break
         default:
             logUnroutedEvent(msg.type as String, item)
@@ -214,6 +224,36 @@ private void logUnroutedEvent(String change, Map item) {
 private String safeToken(Object value) {
     String s = "${value ?: ''}".replaceAll(/[^A-Za-z0-9]/, '')
     return s ? s.take(40) : 'unknown'
+}
+
+// An NFC card or fingerprint scanned at a doorbell. The scan is recognized only when Protect gives the
+// UniFi Identity user (metadata.<nfc|fingerprint>.ulpId); an unknown card or finger has none. Nothing else
+// in the event is used as identity: a raw card ID can be cloned. Only 'add' has been seen on a hub, so
+// other changes are logged and ignored. The ulpId and the payload are never logged.
+private void routeAccessScan(String change, Map item, String method, String metadataKey) {
+    String type = safeToken(item?.type)
+    String camera = isProtectId(item?.device as String) ? item.device : 'unknown'
+    Map meta = item?.metadata instanceof Map ? item.metadata as Map : [:]
+    Map credential = meta[metadataKey] instanceof Map ? meta[metadataKey] as Map : [:]
+    String ulpId = credential.ulpId ? "${credential.ulpId}" : null
+    log_debug "Access scan ${type} (${safeToken(change)}) from camera ${camera}; ulpId ${ulpId ? 'present' : 'absent'}"
+    if (change != 'add') {
+        log_debug "Ignoring ${type} (${safeToken(change)}); only 'add' is handled"
+        return
+    }
+    if (camera == 'unknown') return
+    def child = getChildDevice(doorbellDni(camera))
+    if (!child) {
+        log_debug "${type} from camera ${camera}, which has no Doorbell device; not used"
+        return
+    }
+    if (ulpId && !(ulpId ==~ ULP_ID_PATTERN)) {
+        // Protect did name a user, so the scan is still recognized, but an unexpected ID isn't passed on.
+        log_warn "${type} on ${child.displayName} has a user ID in an unexpected format; reported as recognized without the ID"
+        ulpId = ''
+    }
+    child.parseAccessScan([id:eventKey(item.id), method:method, recognized:(ulpId != null), ulpId:(ulpId ?: ''),
+                           start:(item.start instanceof Number ? item.start : null)])
 }
 
 private void routeRing(String change, Map item) {
