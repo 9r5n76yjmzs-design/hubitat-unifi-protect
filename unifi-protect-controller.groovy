@@ -37,6 +37,9 @@ import groovy.transform.Field
 @Field static final String FINGERPRINT_EVENT = 'fingerprintIdentified'
 // UniFi Identity user IDs: letters, digits and hyphens (a GUID in practice), at most 64 characters.
 @Field static final String ULP_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/
+// A name lookup for a scan waits at most this long; the scan is then reported without a name.
+@Field static final Integer USER_LOOKUP_TIMEOUT_SECONDS = 3
+@Field static final Integer USER_NAME_MAX_LENGTH = 60
 // The sounds Protect 7.4 cameras can recognize (smartDetectAudioTypes); anything else in an event is dropped.
 @Field static final List<String> AUDIO_TYPES = ['alrmSmoke', 'alrmCmonx', 'alrmSiren', 'alrmBabyCry', 'alrmSpeak', 'alrmBark', 'alrmBurglar', 'alrmCarHorn', 'alrmGlassBreak']
 @Field static final Integer EVENT_ID_MAX_LENGTH = 64
@@ -118,6 +121,8 @@ void refresh() {
         return
     }
     log_debug 'Refreshing application info, liveviews, viewers and cameras ...'
+    // Names of users who scanned are looked up again on their next scan, so renames and deactivations show up.
+    state.remove('ulpUsers')
     apiGet '/v1/meta/info', 'handleMetaInfo'
 }
 
@@ -252,8 +257,50 @@ private void routeAccessScan(String change, Map item, String method, String meta
         log_warn "${type} on ${child.displayName} has a user ID in an unexpected format; reported as recognized without the ID"
         ulpId = ''
     }
-    child.parseAccessScan([id:eventKey(item.id), method:method, recognized:(ulpId != null), ulpId:(ulpId ?: ''),
-                           start:(item.start instanceof Number ? item.start : null)])
+    Map scan = [id:eventKey(item.id), method:method, recognized:(ulpId != null), ulpId:(ulpId ?: ''),
+                start:(item.start instanceof Number ? item.start : null), user:'']
+    Map known = ulpId ? (state.ulpUsers ?: [:])[ulpId] as Map : null
+    if (!ulpId || known != null) {
+        deliverAccessScan(camera, scan, known)
+        return
+    }
+    // First scan by this user since the last Refresh: look the name up, then report. Recognition doesn't
+    // depend on the answer; a failed or slow lookup reports the scan without a name.
+    log_debug "Looking up the user for a ${method} scan on ${child.displayName}"
+    Map params = requestParams("/v1/ulp-users/${ulpId}") + [timeout:USER_LOOKUP_TIMEOUT_SECONDS]
+    asynchttpGet 'handleUlpUser', params, [camera:camera, scan:scan]
+}
+
+// Answer to a user lookup started by a scan. Only the full name and status are kept, in state.ulpUsers,
+// until the next Refresh. The scan is reported whatever the answer.
+void handleUlpUser(response, Map data) {
+    Map scan = data.scan as Map
+    Map user = null
+    Integer status = null
+    try { status = response.getStatus() } catch (ignored) { }
+    if (!response.hasError() && status == 200) {
+        Map json = null
+        try { json = response.getJson() as Map } catch (ignored) { }
+        if (json && "${json.id}" == scan.ulpId) {
+            String name = "${json.fullName ?: ''}".replaceAll(/[^\p{L}\p{N} .'-]/, '').trim().take(USER_NAME_MAX_LENGTH)
+            user = [name:name, status:(json.status == 'DEACTIVATED' ? 'DEACTIVATED' : 'ACTIVE')]
+            Map users = (state.ulpUsers ?: [:]) as Map
+            users[scan.ulpId as String] = user
+            state.ulpUsers = users
+        } else {
+            log_debug 'User lookup answered without the expected user; reporting the scan without a name'
+        }
+    } else {
+        log_debug "User lookup failed (${status == null ? 'no answer in time' : "HTTP ${status}"}); reporting the scan without a name"
+    }
+    deliverAccessScan(data.camera as String, scan, user)
+}
+
+private void deliverAccessScan(String camera, Map scan, Map user) {
+    def child = getChildDevice(doorbellDni(camera))
+    if (!child) return
+    if (user?.status == 'DEACTIVATED') log_warn "Recognized ${scan.method} scan on ${child.displayName} by a user who is deactivated in UniFi"
+    child.parseAccessScan(scan + [user:(user?.name ?: '')])
 }
 
 private void routeRing(String change, Map item) {

@@ -70,7 +70,7 @@ The **refresh interval** stays on as a safety net. Liveviews that are created, r
 | `accessEvent` | How the last scan was made: `nfc` or `fingerprint` |
 | `accessResult` | `recognized` (Protect named a UniFi Identity user) or `unrecognized` |
 | `accessUserId` | The UniFi Identity user ID of a recognized scan; empty when unrecognized |
-| `accessUser` | The name you gave that user ID in Preferences; empty when unrecognized or not listed |
+| `accessUser` | The user's full name in UniFi Identity; empty when unrecognized or when the name couldn't be looked up |
 | `lastAccessAt` | Time of the last scan, from Protect |
 | `connection` | Connection state reported by Protect (e.g. `CONNECTED`, `DISCONNECTED`) |
 | `apiStatus` | The controller's API status, copied here whenever it changes (`ok`, `unauthorized`, `unreachable`, `error`, `unconfigured`) |
@@ -114,7 +114,8 @@ Doorbells with a reader (for example the G4 Doorbell Pro) report each NFC card o
 - **Recognized means Protect named a user.** The scan carries a UniFi Identity user ID (`ulpId`) only when Protect matched an enrolled card or finger. Nothing else is used as identity: a card's raw ID can be cloned.
 - **Unrecognized scans are reported too.** Protect's Alarm Manager sends nothing for an unknown card or finger, so this is the local way to alert on them.
 - **Trigger rules on `accessResult`.** It is updated last, so the other `access*` attributes already describe the same scan. For example: *when `accessResult` becomes `unrecognized`, notify*.
-- **Names are optional.** In Preferences, **Names for recognized scans** takes one `user ID=name` per line. Copy the ID from `accessUserId` after that person scans. A recognized user who isn't listed still gives `recognized`, with `accessUser` empty.
+- **Names come from Protect, with nothing to maintain.** The first time a user scans, the controller looks up their full name (`/v1/ulp-users/{id}`) and remembers it. Later scans use the remembered name with no delay. **Refresh** on the controller clears the list, so renames and deactivations are picked up on the next scan (for example, run Refresh from a nightly routine). If the lookup fails or takes more than 3 seconds, the scan is still reported as `recognized`, with `accessUser` empty. Only the full name and the active/deactivated status are kept, in the controller's state.
+- **Use `accessUserId` in security rules, not `accessUser`.** Names aren't unique: two UniFi Identity users can have the same name.
 - **The driver only reports.** It doesn't lock or unlock anything. User IDs and names are never written to the logs.
 
 Doorbells are found by their model name: Protect has no doorbell flag, so any camera whose model contains "Doorbell" (for example "UVC G4 Doorbell Pro") gets a Doorbell device.
