@@ -7,12 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Each driver carries its own version; the package version follows the controller.
 
 ## [Unreleased]
-Controller 0.5.2, Doorbell 0.2.0, Glass Break 0.1.0. Package detection (controller 0.4.0, Doorbell 0.2.0) was tested on a hub; glass break, the reconnect fix (controller 0.5.1) and unrouted-event logging (controller 0.5.2) are not yet tested on a hub.
+Controller 0.5.2, Doorbell 0.2.1, Glass Break 0.1.0. Package detection (controller 0.4.0, Doorbell 0.2.0) was tested on a hub; glass break, the reconnect fix (controller 0.5.1) and unrouted-event logging (controller 0.5.2) have booth been tested on a hub.
 
 ### Added
 - UniFi Protect Glass Break driver: one device per camera that can recognize breaking glass. A glass break heard by the camera sets `shock` to `detected` (standard ShockSensor capability), so Hubitat Safety Monitor can use it for intrusion alerts; `shock` returns to `clear` when Protect says the sound ended, or after a fallback time set in Preferences (1 minute by default). Each Protect event is reported once. Test Glass Break simulates one.
 - The Glass Break device shows which sounds the camera can recognize (`audioDetectionsSupported`), which are turned on in Protect (`audioDetectionsOn`, `glassBreakDetection`), and the last sound it recognized of any kind (`lastAudioDetection`, `lastAudioDetectionTime`).
-- Package detection on doorbell cameras: a Protect smart detection that includes a package is reported as button 2 pushed on the Doorbell, with `lastPackage`. Each Protect event is reported once. An optional ignore time for repeat detections is in Preferences (off by default). Push with button 2 simulates a detection.
+- Package detection on doorbell cameras: a Protect smart detection that includes a package is reported as button 2 pushed on the Doorbell, with `lastPackage`. Each Protect event is reported once. Push with button 2 simulates a detection.
 
 ### Fixed
 - Rings and glass breaks could stop arriving after a console reboot, while the controller and Event Stream still showed `connected` (#18). The controller now reopens both real-time connections when Protect becomes reachable again after an outage, and hourly as a backstop.
@@ -21,6 +21,9 @@ Controller 0.5.2, Doorbell 0.2.0, Glass Break 0.1.0. Package detection (controll
 - With debug logging on, the controller now logs the type of each Protect event it doesn't use yet (for example `fingerprintIdentified` or `nfcCardScanned`), with the camera ID and, for fingerprint and NFC events, whether a `ulpId` is present. The payload and identifiers are never logged (#21).
 - The Event Stream is created and kept open when there is a doorbell or a Glass Break device.
 - The Doorbell reports two buttons (`numberOfButtons` 2). Button 1 is still the ring.
+
+### Removed
+- Doorbell 0.2.1: the preference to ignore repeat package detections. A hub test showed Protect raises one event per package, so it was never needed. Saving the Doorbell's Preferences clears the old setting.
 
 ## [0.3.1] - 2026-11-11
 First packaged release (Hubitat Package Manager).
