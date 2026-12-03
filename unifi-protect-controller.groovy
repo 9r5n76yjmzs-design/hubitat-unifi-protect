@@ -14,7 +14,7 @@ import groovy.json.JsonOutput
 import groovy.transform.Field
 
 @Field static final String DRIVER_NAME = 'UniFi Protect Controller'
-@Field static final String DRIVER_VERSION = '0.6.0'
+@Field static final String DRIVER_VERSION = '0.6.1'
 @Field static final String NAMESPACE = 'dailous'
 @Field static final String VIEWPORT_DRIVER = 'UniFi Protect Viewport'
 @Field static final String DOORBELL_DRIVER = 'UniFi Protect Doorbell'
@@ -39,6 +39,11 @@ import groovy.transform.Field
 @Field static final String ULP_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/
 // A name lookup for a scan waits at most this long; the scan is then reported without a name.
 @Field static final Integer USER_LOOKUP_TIMEOUT_SECONDS = 3
+// A scan is used only if Protect's start time is at most this old, so a reconnect can never replay an old
+// scan into a rule (for example an unlock). Scans normally arrive within a few seconds. The second limit
+// allows for a small clock difference between the console and the hub.
+@Field static final Long ACCESS_SCAN_MAX_AGE_MS = 30000L
+@Field static final Long ACCESS_SCAN_MAX_AHEAD_MS = 30000L
 @Field static final Integer USER_NAME_MAX_LENGTH = 60
 // The sounds Protect 7.4 cameras can recognize (smartDetectAudioTypes); anything else in an event is dropped.
 @Field static final List<String> AUDIO_TYPES = ['alrmSmoke', 'alrmCmonx', 'alrmSiren', 'alrmBabyCry', 'alrmSpeak', 'alrmBark', 'alrmBurglar', 'alrmCarHorn', 'alrmGlassBreak']
@@ -246,6 +251,15 @@ private void routeAccessScan(String change, Map item, String method, String meta
         log_debug "Ignoring ${type} (${safeToken(change)}); only 'add' is handled"
         return
     }
+    if (!(item?.start instanceof Number)) {
+        log_debug "Ignoring ${type}: it has no start time, so its age can't be checked"
+        return
+    }
+    Long age = now() - (item.start as Number).longValue()
+    if (age > ACCESS_SCAN_MAX_AGE_MS || age < -ACCESS_SCAN_MAX_AHEAD_MS) {
+        log_debug "Ignoring ${type}: its start time is ${age.intdiv(1000L)} seconds from now; only scans within ${ACCESS_SCAN_MAX_AGE_MS.intdiv(1000L)} seconds are used"
+        return
+    }
     if (camera == 'unknown') return
     def child = getChildDevice(doorbellDni(camera))
     if (!child) {
@@ -258,7 +272,7 @@ private void routeAccessScan(String change, Map item, String method, String meta
         ulpId = ''
     }
     Map scan = [id:eventKey(item.id), method:method, recognized:(ulpId != null), ulpId:(ulpId ?: ''),
-                start:(item.start instanceof Number ? item.start : null), user:'']
+                start:item.start, user:'']
     Map known = ulpId ? (state.ulpUsers ?: [:])[ulpId] as Map : null
     if (!ulpId || known != null) {
         deliverAccessScan(camera, scan, known)
