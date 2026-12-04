@@ -10,7 +10,7 @@ Hubitat Elevation drivers for UniFi Protect, built on Ubiquiti's **official loca
 |---|---|---|---|
 | UniFi Protect Controller | [`unifi-protect-controller.groovy`](unifi-protect-controller.groovy) | Parent device. Holds the console address and API key, reads liveviews, viewers and cameras, creates child devices, keeps a real-time connection. | 0.5.0; glass-break routing not yet hub-tested |
 | UniFi Protect Viewport | [`component/unifi-protect-viewport.groovy`](component/unifi-protect-viewport.groovy) | One device per Protect viewer (e.g. a ViewPort). Shows the current liveview and switches liveviews. | 0.1.2, hub-tested |
-| UniFi Protect Doorbell | [`component/unifi-protect-doorbell.groovy`](component/unifi-protect-doorbell.groovy) | One device per doorbell camera. Reports each ring as button 1 pushed and each package detection as button 2 pushed, and each NFC card or fingerprint scan as recognized or unrecognized. | 0.3.0; 0.2.0 hub-tested |
+| UniFi Protect Doorbell | [`component/unifi-protect-doorbell.groovy`](component/unifi-protect-doorbell.groovy) | One device per doorbell camera. Reports each ring as button 1 pushed, each package detection as button 2 pushed, and each NFC card or fingerprint scan as button 3 (recognized) or button 4 (unrecognized) pushed. | 0.4.0; 0.3.0 hub-tested |
 | UniFi Protect Glass Break | [`component/unifi-protect-glass-break.groovy`](component/unifi-protect-glass-break.groovy) | One device per camera that can recognize breaking glass. Reports a glass break as a shock sensor, for Hubitat Safety Monitor, and shows the camera's sound detections. | 0.1.0, not yet hub-tested |
 | UniFi Protect Event Stream | [`component/unifi-protect-event-stream.groovy`](component/unifi-protect-event-stream.groovy) | Created automatically. Keeps the one live connection to Protect's events feed and passes events to the controller. | 0.1.1, hub-tested |
 
@@ -87,7 +87,9 @@ Commands:
 |---|---|
 | `pushed` | Button 1 pushed: a ring (standard **PushableButton** capability, so Rule Machine's "button pushed" triggers work) |
 | `pushed` | Button 2 pushed: the doorbell camera detected a package |
-| `numberOfButtons` | Always 2 |
+| `pushed` | Button 3 pushed: an NFC card or fingerprint was scanned and Protect recognized the user |
+| `pushed` | Button 4 pushed: an NFC card or fingerprint was scanned and Protect didn't recognize it |
+| `numberOfButtons` | Always 4 |
 | `lastRing` | Time of the last ring, from Protect (e.g. `2026-11-05T09:30:12-07:00`) |
 | `lastPackage` | Time of the last reported package detection, from Protect |
 | `connection` | Connection state reported by Protect (e.g. `CONNECTED`, `DISCONNECTED`) |
@@ -109,11 +111,12 @@ Only doorbell cameras report packages to Hubitat. Smart detections from other ca
 
 ### NFC and fingerprint scans
 
-Doorbells with a reader (for example the G4 Doorbell Pro) report each NFC card or fingerprint scan through the same events feed (`nfcCardScanned` and `fingerprintIdentified` events). Every scan updates all five `access*` attributes, even when the values repeat, so a rule triggers on each scan.
+Doorbells with a reader (for example the G4 Doorbell Pro) report each NFC card or fingerprint scan through the same events feed (`nfcCardScanned` and `fingerprintIdentified` events). Every scan pushes **button 3** (recognized) or **button 4** (unrecognized), so Rule Machine's standard **Button Device** trigger works, and updates all five `access*` attributes first, so a rule triggered by the button sees this scan's details.
 
 - **Recognized means Protect named a user.** The scan carries a UniFi Identity user ID (`ulpId`) only when Protect matched an enrolled card or finger. Nothing else is used as identity: a card's raw ID can be cloned.
 - **Unrecognized scans are reported too.** Protect's Alarm Manager sends nothing for an unknown card or finger, so this is the local way to alert on them.
-- **Trigger rules on `accessResult`.** It is updated last, so the other `access*` attributes already describe the same scan. For example: *when `accessResult` becomes `unrecognized`, notify*.
+- **Trigger rules on the button.** For example: *when button 4 is pushed, notify*. Use `accessEvent` (`nfc` or `fingerprint`) and `accessUserId` as conditions when a rule needs them.
+- **Button 3 can't be pushed from Hubitat.** A rule may unlock a door on it, and the **Push** command can be run by dashboards and Maker API, so only a real scan at the doorbell pushes it. Push with button 4 simulates an unrecognized scan for testing alerts.
 - **Names come from Protect, with nothing to maintain.** The first time a user scans, the controller looks up their full name (`/v1/ulp-users/{id}`) and remembers it. Later scans use the remembered name with no delay. **Refresh** on the controller clears the list, so renames and deactivations are picked up on the next scan (for example, run Refresh from a nightly routine). If the lookup fails or takes more than 3 seconds, the scan is still reported as `recognized`, with `accessUser` empty. Only the full name and the active/deactivated status are kept, in the controller's state.
 - **Use `accessUserId` in security rules, not `accessUser`.** Names aren't unique: two UniFi Identity users can have the same name.
 - **Old scans are ignored.** A scan is used only if Protect's start time is at most 30 seconds old, so a reconnect after an outage can never replay an earlier scan into a rule. The hub's and the console's clocks need to agree to within 30 seconds (both normally set themselves from the internet or the local network).
@@ -124,6 +127,7 @@ Doorbells are found by their model name: Protect has no doorbell flag, so any ca
 Commands:
 - **Push** with button 1: simulates a ring from Hubitat, for testing automations without pressing the doorbell.
 - **Push** with button 2: simulates a package detection.
+- **Push** with button 4: simulates an unrecognized scan. Button 3 is refused: only a real scan pushes it.
 - **Refresh**: re-read this camera from Protect.
 
 ## Glass Break device
