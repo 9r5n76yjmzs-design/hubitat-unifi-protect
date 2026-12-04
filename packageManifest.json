@@ -1,10 +1,10 @@
 {
     "packageName": "UniFi Protect",
-    "version": "0.3.1",
-    "releaseNotes": "v0.3.1 - first packaged release.\n - Controller, Viewport, Doorbell and Event Stream drivers on the official local Protect Integration API.\n - Real-time viewer, camera and ring updates.\n - Security hardening: IPv4-only console address, Protect ID checks, debug logging turns itself off.\nSee CHANGELOG.md for details.",
+    "version": "0.6.1",
+    "releaseNotes": "v0.6.1\n - New: Glass Break driver: a camera that hears breaking glass is a shock sensor for Hubitat Safety Monitor.\n - New: doorbell package detection (button 2).\n - New: doorbell NFC and fingerprint scans: button 3 recognized, button 4 unrecognized, with the user's name from Protect.\n - Fixed: rings and glass breaks could stop arriving after a console reboot.\nSee CHANGELOG.md for details.",
     "minimumHEVersion": "2.3.0",
     "author": "Michael Dailous",
-    "dateReleased": "2026-11-11",
+    "dateReleased": "2026-12-03",
     "documentationLink": "https://github.com/9r5n76yjmzs-design/hubitat-unifi-protect/blob/main/README.md",
     "communityLink": "https://github.com/9r5n76yjmzs-design/hubitat-unifi-protect/issues",
     "licenseFile": "https://raw.githubusercontent.com/9r5n76yjmzs-design/hubitat-unifi-protect/main/LICENSE",
@@ -34,7 +34,7 @@
         {
             "id": "c61a46c6-5f57-49c0-8f56-11cb0ba15905",
             "name": "UniFi Protect Doorbell",
-            "description": "One device per doorbell camera: each ring is button 1 pushed.",
+            "description": "One device per doorbell camera: ring (button 1), package (button 2), recognized and unrecognized NFC/fingerprint scans (buttons 3 and 4).",
             "namespace": "dailous",
             "location": "https://raw.githubusercontent.com/9r5n76yjmzs-design/hubitat-unifi-protect/main/component/unifi-protect-doorbell.groovy",
             "required": true
