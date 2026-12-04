@@ -10,7 +10,7 @@ Hubitat Elevation drivers for UniFi Protect, built on Ubiquiti's **official loca
 |---|---|---|---|
 | UniFi Protect Controller | [`unifi-protect-controller.groovy`](unifi-protect-controller.groovy) | Parent device. Holds the console address and API key, reads liveviews, viewers and cameras, creates child devices, keeps a real-time connection. | 0.5.0; glass-break routing not yet hub-tested |
 | UniFi Protect Viewport | [`component/unifi-protect-viewport.groovy`](component/unifi-protect-viewport.groovy) | One device per Protect viewer (e.g. a ViewPort). Shows the current liveview and switches liveviews. | 0.1.2, hub-tested |
-| UniFi Protect Doorbell | [`component/unifi-protect-doorbell.groovy`](component/unifi-protect-doorbell.groovy) | One device per doorbell camera. Reports each ring as button 1 pushed and each package detection as button 2 pushed. | 0.2.1; 0.2.0 hub-tested |
+| UniFi Protect Doorbell | [`component/unifi-protect-doorbell.groovy`](component/unifi-protect-doorbell.groovy) | One device per doorbell camera. Reports each ring as button 1 pushed and each package detection as button 2 pushed, and each NFC card or fingerprint scan as recognized or unrecognized. | 0.3.0; 0.2.0 hub-tested |
 | UniFi Protect Glass Break | [`component/unifi-protect-glass-break.groovy`](component/unifi-protect-glass-break.groovy) | One device per camera that can recognize breaking glass. Reports a glass break as a shock sensor, for Hubitat Safety Monitor, and shows the camera's sound detections. | 0.1.0, not yet hub-tested |
 | UniFi Protect Event Stream | [`component/unifi-protect-event-stream.groovy`](component/unifi-protect-event-stream.groovy) | Created automatically. Keeps the one live connection to Protect's events feed and passes events to the controller. | 0.1.1, hub-tested |
 
@@ -67,6 +67,11 @@ The **refresh interval** stays on as a safety net. Liveviews that are created, r
 | `liveviewId` | ID of that liveview |
 | `liveviews` | JSON list of all liveview names, for automations to offer as choices |
 | `defaultLiveview` | Name of the liveview Protect marks as default |
+| `accessEvent` | How the last scan was made: `nfc` or `fingerprint` |
+| `accessResult` | `recognized` (Protect named a UniFi Identity user) or `unrecognized` |
+| `accessUserId` | The UniFi Identity user ID of a recognized scan; empty when unrecognized |
+| `accessUser` | The user's full name in UniFi Identity; empty when unrecognized or when the name couldn't be looked up |
+| `lastAccessAt` | Time of the last scan, from Protect |
 | `connection` | Connection state reported by Protect (e.g. `CONNECTED`, `DISCONNECTED`) |
 | `apiStatus` | The controller's API status, copied here whenever it changes (`ok`, `unauthorized`, `unreachable`, `error`, `unconfigured`) |
 
@@ -101,6 +106,18 @@ When the doorbell camera's smart detection sees a package (a `smartDetectZone` e
   - Anything else Hubitat can do on a button press: a notification, a light, a chime.
 
 Only doorbell cameras report packages to Hubitat. Smart detections from other cameras, and other detection types (person, vehicle, animal), are not used yet.
+
+### NFC and fingerprint scans
+
+Doorbells with a reader (for example the G4 Doorbell Pro) report each NFC card or fingerprint scan through the same events feed (`nfcCardScanned` and `fingerprintIdentified` events). Every scan updates all five `access*` attributes, even when the values repeat, so a rule triggers on each scan.
+
+- **Recognized means Protect named a user.** The scan carries a UniFi Identity user ID (`ulpId`) only when Protect matched an enrolled card or finger. Nothing else is used as identity: a card's raw ID can be cloned.
+- **Unrecognized scans are reported too.** Protect's Alarm Manager sends nothing for an unknown card or finger, so this is the local way to alert on them.
+- **Trigger rules on `accessResult`.** It is updated last, so the other `access*` attributes already describe the same scan. For example: *when `accessResult` becomes `unrecognized`, notify*.
+- **Names come from Protect, with nothing to maintain.** The first time a user scans, the controller looks up their full name (`/v1/ulp-users/{id}`) and remembers it. Later scans use the remembered name with no delay. **Refresh** on the controller clears the list, so renames and deactivations are picked up on the next scan (for example, run Refresh from a nightly routine). If the lookup fails or takes more than 3 seconds, the scan is still reported as `recognized`, with `accessUser` empty. Only the full name and the active/deactivated status are kept, in the controller's state.
+- **Use `accessUserId` in security rules, not `accessUser`.** Names aren't unique: two UniFi Identity users can have the same name.
+- **Old scans are ignored.** A scan is used only if Protect's start time is at most 30 seconds old, so a reconnect after an outage can never replay an earlier scan into a rule. The hub's and the console's clocks need to agree to within 30 seconds (both normally set themselves from the internet or the local network).
+- **The driver only reports.** It doesn't lock or unlock anything. User IDs and names are never written to the logs.
 
 Doorbells are found by their model name: Protect has no doorbell flag, so any camera whose model contains "Doorbell" (for example "UVC G4 Doorbell Pro") gets a Doorbell device.
 

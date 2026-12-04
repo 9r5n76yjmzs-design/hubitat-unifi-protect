@@ -14,7 +14,7 @@ import groovy.json.JsonOutput
 import groovy.transform.Field
 
 @Field static final String DRIVER_NAME = 'UniFi Protect Controller'
-@Field static final String DRIVER_VERSION = '0.5.2'
+@Field static final String DRIVER_VERSION = '0.6.1'
 @Field static final String NAMESPACE = 'dailous'
 @Field static final String VIEWPORT_DRIVER = 'UniFi Protect Viewport'
 @Field static final String DOORBELL_DRIVER = 'UniFi Protect Doorbell'
@@ -33,6 +33,18 @@ import groovy.transform.Field
 @Field static final String PACKAGE_DETECTION = 'package'
 @Field static final String AUDIO_EVENT = 'smartAudioDetect'
 @Field static final String GLASS_BREAK = 'alrmGlassBreak'
+@Field static final String NFC_EVENT = 'nfcCardScanned'
+@Field static final String FINGERPRINT_EVENT = 'fingerprintIdentified'
+// UniFi Identity user IDs: letters, digits and hyphens (a GUID in practice), at most 64 characters.
+@Field static final String ULP_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/
+// A name lookup for a scan waits at most this long; the scan is then reported without a name.
+@Field static final Integer USER_LOOKUP_TIMEOUT_SECONDS = 3
+// A scan is used only if Protect's start time is at most this old, so a reconnect can never replay an old
+// scan into a rule (for example an unlock). Scans normally arrive within a few seconds. The second limit
+// allows for a small clock difference between the console and the hub.
+@Field static final Long ACCESS_SCAN_MAX_AGE_MS = 30000L
+@Field static final Long ACCESS_SCAN_MAX_AHEAD_MS = 30000L
+@Field static final Integer USER_NAME_MAX_LENGTH = 60
 // The sounds Protect 7.4 cameras can recognize (smartDetectAudioTypes); anything else in an event is dropped.
 @Field static final List<String> AUDIO_TYPES = ['alrmSmoke', 'alrmCmonx', 'alrmSiren', 'alrmBabyCry', 'alrmSpeak', 'alrmBark', 'alrmBurglar', 'alrmCarHorn', 'alrmGlassBreak']
 @Field static final Integer EVENT_ID_MAX_LENGTH = 64
@@ -114,6 +126,8 @@ void refresh() {
         return
     }
     log_debug 'Refreshing application info, liveviews, viewers and cameras ...'
+    // Names of users who scanned are looked up again on their next scan, so renames and deactivations show up.
+    state.remove('ulpUsers')
     apiGet '/v1/meta/info', 'handleMetaInfo'
 }
 
@@ -176,8 +190,8 @@ void componentEventStreamStatus(String value) {
 }
 
 // Called by the Event Stream child with each Protect event; routes it to the child it belongs to.
-// Doorbell rings, doorbell package detections and sound detections on cameras with a Glass Break device
-// are used; every other event is dropped here.
+// Doorbell rings, package detections, NFC and fingerprint scans, and sound detections on cameras with a
+// Glass Break device are used; every other event is dropped here.
 void componentEvent(Map msg) {
     Map item = msg.item as Map
     switch (item?.type) {
@@ -189,6 +203,12 @@ void componentEvent(Map msg) {
             break
         case AUDIO_EVENT:
             routeAudio(msg.type as String, item)
+            break
+        case NFC_EVENT:
+            routeAccessScan(msg.type as String, item, 'nfc', 'nfc')
+            break
+        case FINGERPRINT_EVENT:
+            routeAccessScan(msg.type as String, item, 'fingerprint', 'fingerprint')
             break
         default:
             logUnroutedEvent(msg.type as String, item)
@@ -214,6 +234,87 @@ private void logUnroutedEvent(String change, Map item) {
 private String safeToken(Object value) {
     String s = "${value ?: ''}".replaceAll(/[^A-Za-z0-9]/, '')
     return s ? s.take(40) : 'unknown'
+}
+
+// An NFC card or fingerprint scanned at a doorbell. The scan is recognized only when Protect gives the
+// UniFi Identity user (metadata.<nfc|fingerprint>.ulpId); an unknown card or finger has none. Nothing else
+// in the event is used as identity: a raw card ID can be cloned. Only 'add' has been seen on a hub, so
+// other changes are logged and ignored. The ulpId and the payload are never logged.
+private void routeAccessScan(String change, Map item, String method, String metadataKey) {
+    String type = safeToken(item?.type)
+    String camera = isProtectId(item?.device as String) ? item.device : 'unknown'
+    Map meta = item?.metadata instanceof Map ? item.metadata as Map : [:]
+    Map credential = meta[metadataKey] instanceof Map ? meta[metadataKey] as Map : [:]
+    String ulpId = credential.ulpId ? "${credential.ulpId}" : null
+    log_debug "Access scan ${type} (${safeToken(change)}) from camera ${camera}; ulpId ${ulpId ? 'present' : 'absent'}"
+    if (change != 'add') {
+        log_debug "Ignoring ${type} (${safeToken(change)}); only 'add' is handled"
+        return
+    }
+    if (!(item?.start instanceof Number)) {
+        log_debug "Ignoring ${type}: it has no start time, so its age can't be checked"
+        return
+    }
+    Long age = now() - (item.start as Number).longValue()
+    if (age > ACCESS_SCAN_MAX_AGE_MS || age < -ACCESS_SCAN_MAX_AHEAD_MS) {
+        log_debug "Ignoring ${type}: its start time is ${age.intdiv(1000L)} seconds from now; only scans within ${ACCESS_SCAN_MAX_AGE_MS.intdiv(1000L)} seconds are used"
+        return
+    }
+    if (camera == 'unknown') return
+    def child = getChildDevice(doorbellDni(camera))
+    if (!child) {
+        log_debug "${type} from camera ${camera}, which has no Doorbell device; not used"
+        return
+    }
+    if (ulpId && !(ulpId ==~ ULP_ID_PATTERN)) {
+        // Protect did name a user, so the scan is still recognized, but an unexpected ID isn't passed on.
+        log_warn "${type} on ${child.displayName} has a user ID in an unexpected format; reported as recognized without the ID"
+        ulpId = ''
+    }
+    Map scan = [id:eventKey(item.id), method:method, recognized:(ulpId != null), ulpId:(ulpId ?: ''),
+                start:item.start, user:'']
+    Map known = ulpId ? (state.ulpUsers ?: [:])[ulpId] as Map : null
+    if (!ulpId || known != null) {
+        deliverAccessScan(camera, scan, known)
+        return
+    }
+    // First scan by this user since the last Refresh: look the name up, then report. Recognition doesn't
+    // depend on the answer; a failed or slow lookup reports the scan without a name.
+    log_debug "Looking up the user for a ${method} scan on ${child.displayName}"
+    Map params = requestParams("/v1/ulp-users/${ulpId}") + [timeout:USER_LOOKUP_TIMEOUT_SECONDS]
+    asynchttpGet 'handleUlpUser', params, [camera:camera, scan:scan]
+}
+
+// Answer to a user lookup started by a scan. Only the full name and status are kept, in state.ulpUsers,
+// until the next Refresh. The scan is reported whatever the answer.
+void handleUlpUser(response, Map data) {
+    Map scan = data.scan as Map
+    Map user = null
+    Integer status = null
+    try { status = response.getStatus() } catch (ignored) { }
+    if (!response.hasError() && status == 200) {
+        Map json = null
+        try { json = response.getJson() as Map } catch (ignored) { }
+        if (json && "${json.id}" == scan.ulpId) {
+            String name = "${json.fullName ?: ''}".replaceAll(/[^\p{L}\p{N} .'-]/, '').trim().take(USER_NAME_MAX_LENGTH)
+            user = [name:name, status:(json.status == 'DEACTIVATED' ? 'DEACTIVATED' : 'ACTIVE')]
+            Map users = (state.ulpUsers ?: [:]) as Map
+            users[scan.ulpId as String] = user
+            state.ulpUsers = users
+        } else {
+            log_debug 'User lookup answered without the expected user; reporting the scan without a name'
+        }
+    } else {
+        log_debug "User lookup failed (${status == null ? 'no answer in time' : "HTTP ${status}"}); reporting the scan without a name"
+    }
+    deliverAccessScan(data.camera as String, scan, user)
+}
+
+private void deliverAccessScan(String camera, Map scan, Map user) {
+    def child = getChildDevice(doorbellDni(camera))
+    if (!child) return
+    if (user?.status == 'DEACTIVATED') log_warn "Recognized ${scan.method} scan on ${child.displayName} by a user who is deactivated in UniFi"
+    child.parseAccessScan(scan + [user:(user?.name ?: '')])
 }
 
 private void routeRing(String change, Map item) {
