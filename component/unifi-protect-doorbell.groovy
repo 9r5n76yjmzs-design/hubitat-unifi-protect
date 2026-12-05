@@ -4,7 +4,8 @@
  * Child driver for a UniFi Protect doorbell camera. A ring is reported as button 1 pushed and a
  * package detected by the camera as button 2 pushed (the standard PushableButton capability), so
  * Rule Machine and other apps can react to them. An NFC card or fingerprint scanned at the doorbell
- * is reported in the access* attributes as recognized or unrecognized. What happens next is up to those automations:
+ * is reported as button 3 pushed (recognized) or button 4 pushed (unrecognized), with details in the
+ * access* attributes. What happens next is up to those automations:
  * this driver only reports. Created and updated by the UniFi Protect Controller driver; rings and
  * package detections and scans arrive through the UniFi Protect Event Stream device.
  *
@@ -13,10 +14,12 @@
 import groovy.transform.Field
 
 @Field static final String DRIVER_NAME = 'UniFi Protect Doorbell'
-@Field static final String DRIVER_VERSION = '0.3.0'
+@Field static final String DRIVER_VERSION = '0.4.0'
 @Field static final Integer RING_BUTTON = 1
 @Field static final Integer PACKAGE_BUTTON = 2
-@Field static final Integer NUMBER_OF_BUTTONS = 2
+@Field static final Integer RECOGNIZED_BUTTON = 3
+@Field static final Integer UNRECOGNIZED_BUTTON = 4
+@Field static final Integer NUMBER_OF_BUTTONS = 4
 // How many Protect package events are remembered, so an event that is updated several times is reported once.
 @Field static final Integer PACKAGE_EVENT_MEMORY = 20
 // How many Protect scan events are remembered, so an event delivered twice is reported once.
@@ -68,16 +71,22 @@ void refresh() {
     parent?.componentRefresh(device)
 }
 
-// PushableButton command: simulates a ring (button 1) or a package detection (button 2) from Hubitat,
-// so automations can be tested without going to the door. Test presses are never held back.
+// PushableButton command: simulates a ring (button 1), a package detection (button 2) or an unrecognized
+// scan (button 4) from Hubitat, so automations can be tested without going to the door. Test presses are
+// never held back. Button 3 (recognized scan) can't be pushed from Hubitat: a rule may unlock a door on it,
+// and Push can be run by dashboards and Maker API.
 void push(button = RING_BUTTON) {
     String pressed = "${button}"
     if (pressed == "${RING_BUTTON}") {
         sendPushed(RING_BUTTON, 'pressed in Hubitat (test)', false)
     } else if (pressed == "${PACKAGE_BUTTON}") {
         sendPushed(PACKAGE_BUTTON, 'package detection simulated in Hubitat (test)', false)
+    } else if (pressed == "${UNRECOGNIZED_BUTTON}") {
+        sendPushed(UNRECOGNIZED_BUTTON, 'unrecognized scan simulated in Hubitat (test)', false)
+    } else if (pressed == "${RECOGNIZED_BUTTON}") {
+        log.warn "${device.displayName}: button ${RECOGNIZED_BUTTON} (recognized scan) is only pushed by a real scan at the doorbell"
     } else {
-        log.warn "${device.displayName}: only buttons ${RING_BUTTON} (ring) and ${PACKAGE_BUTTON} (package) exist"
+        log.warn "${device.displayName}: buttons are ${RING_BUTTON} (ring), ${PACKAGE_BUTTON} (package), ${RECOGNIZED_BUTTON} (recognized scan, real scans only) and ${UNRECOGNIZED_BUTTON} (unrecognized scan)"
     }
 }
 
@@ -133,6 +142,8 @@ void parseAccessScan(Map scan) {
     sendAccess 'lastAccessAt', time
     sendAccess 'accessResult', result
     if (txtEnable) log.info "${device.displayName}: ${method} scan ${result}"
+    // The button comes after every access attribute, so a rule triggered by it sees this scan's values.
+    sendPushed(recognized ? RECOGNIZED_BUTTON : UNRECOGNIZED_BUTTON, "${method} scan ${result}", true)
 }
 
 // Called by the controller with the latest camera values.
