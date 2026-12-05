@@ -4,7 +4,7 @@
     "releaseNotes": "v0.6.1\n - New: Glass Break driver: a camera that hears breaking glass is a shock sensor for Hubitat Safety Monitor.\n - New: doorbell package detection (button 2).\n - New: doorbell NFC and fingerprint scans: button 3 recognized, button 4 unrecognized, with the user's name from Protect.\n - Fixed: rings and glass breaks could stop arriving after a console reboot.\nSee CHANGELOG.md for details.",
     "minimumHEVersion": "2.3.0",
     "author": "Michael Dailous",
-    "dateReleased": "2026-12-03",
+    "dateReleased": "2026-12-05",
     "documentationLink": "https://github.com/9r5n76yjmzs-design/hubitat-unifi-protect/blob/main/README.md",
     "communityLink": "https://github.com/9r5n76yjmzs-design/hubitat-unifi-protect/issues",
     "licenseFile": "https://raw.githubusercontent.com/9r5n76yjmzs-design/hubitat-unifi-protect/main/LICENSE",

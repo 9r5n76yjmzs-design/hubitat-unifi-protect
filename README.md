@@ -2,7 +2,7 @@
 
 Hubitat Elevation drivers for UniFi Protect, built on Ubiquiti's **official local Protect Integration API** (API-key authentication).
 
-> **Status:** early development. All drivers are tested on a Hubitat hub with a UVC G4 Doorbell Pro: rings, package detection, glass break, and NFC and fingerprint scans (Doorbell 0.3.0). The scan buttons added in Doorbell 0.4.0 are awaiting a hub test.
+> **Status:** early development. All drivers are tested on a Hubitat hub with a UVC G4 Doorbell Pro: rings, package detection, glass break, and NFC and fingerprint scans with the scan buttons (Doorbell 0.4.0).
 
 ## Drivers
 
@@ -10,7 +10,7 @@ Hubitat Elevation drivers for UniFi Protect, built on Ubiquiti's **official loca
 |---|---|---|---|
 | UniFi Protect Controller | [`unifi-protect-controller.groovy`](unifi-protect-controller.groovy) | Parent device. Holds the console address and API key, reads liveviews, viewers and cameras, creates child devices, keeps a real-time connection. | 0.6.1, hub-tested |
 | UniFi Protect Viewport | [`component/unifi-protect-viewport.groovy`](component/unifi-protect-viewport.groovy) | One device per Protect viewer (e.g. a ViewPort). Shows the current liveview and switches liveviews. | 0.1.2, hub-tested |
-| UniFi Protect Doorbell | [`component/unifi-protect-doorbell.groovy`](component/unifi-protect-doorbell.groovy) | One device per doorbell camera. Reports each ring as button 1 pushed, each package detection as button 2 pushed, and each NFC card or fingerprint scan as button 3 (recognized) or button 4 (unrecognized) pushed. | 0.4.0; scan buttons awaiting a hub test |
+| UniFi Protect Doorbell | [`component/unifi-protect-doorbell.groovy`](component/unifi-protect-doorbell.groovy) | One device per doorbell camera. Reports each ring as button 1 pushed, each package detection as button 2 pushed, and each NFC card or fingerprint scan as button 3 (recognized) or button 4 (unrecognized) pushed. | 0.4.0, hub-tested |
 | UniFi Protect Glass Break | [`component/unifi-protect-glass-break.groovy`](component/unifi-protect-glass-break.groovy) | One device per camera that can recognize breaking glass. Reports a glass break as a shock sensor, for Hubitat Safety Monitor, and shows the camera's sound detections. | 0.1.0, hub-tested |
 | UniFi Protect Event Stream | [`component/unifi-protect-event-stream.groovy`](component/unifi-protect-event-stream.groovy) | Created automatically. Keeps the one live connection to Protect's events feed and passes events to the controller. | 0.1.1, hub-tested |
 

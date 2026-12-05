@@ -8,8 +8,8 @@ Each driver carries its own version; the package version follows the controller.
 
 ## [Unreleased]
 
-## [0.6.1] - 2026-12-03
-Controller 0.6.1, Viewport 0.1.2, Doorbell 0.4.0, Glass Break 0.1.0, Event Stream 0.1.1. Tested on a hub: package detection, glass break, the reconnect fix, unrouted-event logging, and NFC and fingerprint scans (Doorbell 0.3.0, with an unlock rule on a Z-Wave lock). Scan buttons (Doorbell 0.4.0): hub test pending.
+## [0.6.1] - 2026-12-05
+Controller 0.6.1, Viewport 0.1.2, Doorbell 0.4.0, Glass Break 0.1.0, Event Stream 0.1.1. Tested on a hub: package detection, glass break, the reconnect fix, unrouted-event logging, NFC and fingerprint scans, and the scan buttons (Doorbell 0.4.0, driving an unlock rule on a Z-Wave lock with recognized, unrecognized and de-enrolled credentials).
 
 ### Added
 - Doorbell scan buttons: a recognized NFC or fingerprint scan pushes button 3 and an unrecognized one pushes button 4, after the `access*` attributes are updated, so Rule Machine's standard Button Device trigger can be used instead of a Custom Attribute trigger. `numberOfButtons` is now 4. Push with button 4 simulates an unrecognized scan; Push with button 3 is refused, because a rule may unlock a door on it and Push can be run by dashboards and Maker API (#21).
