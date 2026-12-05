@@ -2,16 +2,16 @@
 
 Hubitat Elevation drivers for UniFi Protect, built on Ubiquiti's **official local Protect Integration API** (API-key authentication).
 
-> **Status:** early development. All drivers are tested on a Hubitat hub against UniFi Protect 7.3.74 with a UVC G4 Doorbell Pro, and package detection (controller 0.4.0, Doorbell 0.2.0) was tested on a hub. Glass break (controller 0.5.0, Glass Break 0.1.0) is not yet tested on a hub.
+> **Status:** early development. All drivers are tested on a Hubitat hub with a UVC G4 Doorbell Pro: rings, package detection, glass break, and NFC and fingerprint scans with the scan buttons (Doorbell 0.4.0).
 
 ## Drivers
 
 | Driver | File | Purpose | Status |
 |---|---|---|---|
-| UniFi Protect Controller | [`unifi-protect-controller.groovy`](unifi-protect-controller.groovy) | Parent device. Holds the console address and API key, reads liveviews, viewers and cameras, creates child devices, keeps a real-time connection. | 0.5.0; glass-break routing not yet hub-tested |
+| UniFi Protect Controller | [`unifi-protect-controller.groovy`](unifi-protect-controller.groovy) | Parent device. Holds the console address and API key, reads liveviews, viewers and cameras, creates child devices, keeps a real-time connection. | 0.6.1, hub-tested |
 | UniFi Protect Viewport | [`component/unifi-protect-viewport.groovy`](component/unifi-protect-viewport.groovy) | One device per Protect viewer (e.g. a ViewPort). Shows the current liveview and switches liveviews. | 0.1.2, hub-tested |
-| UniFi Protect Doorbell | [`component/unifi-protect-doorbell.groovy`](component/unifi-protect-doorbell.groovy) | One device per doorbell camera. Reports each ring as button 1 pushed, each package detection as button 2 pushed, and each NFC card or fingerprint scan as button 3 (recognized) or button 4 (unrecognized) pushed. | 0.4.0; 0.3.0 hub-tested |
-| UniFi Protect Glass Break | [`component/unifi-protect-glass-break.groovy`](component/unifi-protect-glass-break.groovy) | One device per camera that can recognize breaking glass. Reports a glass break as a shock sensor, for Hubitat Safety Monitor, and shows the camera's sound detections. | 0.1.0, not yet hub-tested |
+| UniFi Protect Doorbell | [`component/unifi-protect-doorbell.groovy`](component/unifi-protect-doorbell.groovy) | One device per doorbell camera. Reports each ring as button 1 pushed, each package detection as button 2 pushed, and each NFC card or fingerprint scan as button 3 (recognized) or button 4 (unrecognized) pushed. | 0.4.0, hub-tested |
+| UniFi Protect Glass Break | [`component/unifi-protect-glass-break.groovy`](component/unifi-protect-glass-break.groovy) | One device per camera that can recognize breaking glass. Reports a glass break as a shock sensor, for Hubitat Safety Monitor, and shows the camera's sound detections. | 0.1.0, hub-tested |
 | UniFi Protect Event Stream | [`component/unifi-protect-event-stream.groovy`](component/unifi-protect-event-stream.groovy) | Created automatically. Keeps the one live connection to Protect's events feed and passes events to the controller. | 0.1.1, hub-tested |
 
 More device types (cameras, lights, chimes, sensors, …) can be added later as further drivers in `component/`.
@@ -176,7 +176,7 @@ Created by the controller when there is at least one doorbell or Glass Break dev
 - Reference pages (version 7.4): https://developer.ui.com/protect/v7.4.99/gettingstarted
 - OpenAPI specification, for exact field names: https://developer.ui.com/protect/v7.4.99/openapi.json
 - Postman collection, for trying requests by hand: https://developer.ui.com/protect/v7.4.99/postman-collection.json
-- The version is part of these URLs and changes when Protect updates. The drivers were developed against 7.3.74; package detection and sound detection were checked against the 7.4.99 specification.
+- The version is part of these URLs and changes when Protect updates. The drivers were developed against 7.3.74; package detection, sound detection, NFC and fingerprint scans and the UniFi Identity user lookup were checked against the 7.4.99 specification.
 - Local base URL: `https://<console-ip>/proxy/protect/integration`
 - Auth: `X-API-KEY` header
 

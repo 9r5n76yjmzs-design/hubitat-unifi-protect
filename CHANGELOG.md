@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Each driver carries its own version; the package version follows the controller.
 
 ## [Unreleased]
-Controller 0.6.1, Doorbell 0.4.0, Glass Break 0.1.0. Package detection (controller 0.4.0, Doorbell 0.2.0), glass break, the reconnect fix (controller 0.5.1), unrouted-event logging (controller 0.5.2) and NFC and fingerprint scans (Doorbell 0.3.0, with an unlock rule on a Z-Wave lock) have been tested on a hub; scan buttons (Doorbell 0.4.0) are not yet tested on a hub.
+
+## [0.6.1] - 2026-12-05
+Controller 0.6.1, Viewport 0.1.2, Doorbell 0.4.0, Glass Break 0.1.0, Event Stream 0.1.1. Tested on a hub: package detection, glass break, the reconnect fix, unrouted-event logging, NFC and fingerprint scans, and the scan buttons (Doorbell 0.4.0, driving an unlock rule on a Z-Wave lock with recognized, unrecognized and de-enrolled credentials).
 
 ### Added
 - Doorbell scan buttons: a recognized NFC or fingerprint scan pushes button 3 and an unrecognized one pushes button 4, after the `access*` attributes are updated, so Rule Machine's standard Button Device trigger can be used instead of a Custom Attribute trigger. `numberOfButtons` is now 4. Push with button 4 simulates an unrecognized scan; Push with button 3 is refused, because a rule may unlock a door on it and Push can be run by dashboards and Maker API (#21).
@@ -20,10 +22,9 @@ Controller 0.6.1, Doorbell 0.4.0, Glass Break 0.1.0. Package detection (controll
 - Rings and glass breaks could stop arriving after a console reboot, while the controller and Event Stream still showed `connected` (#18). The controller now reopens both real-time connections when Protect becomes reachable again after an outage, and hourly as a backstop.
 
 ### Changed
-- NFC and fingerprint events are no longer logged as unrouted; the debug line now reads `Access scan …` with the camera and whether a `ulpId` is present.
-- With debug logging on, the controller now logs the type of each Protect event it doesn't use yet (for example `fingerprintIdentified` or `nfcCardScanned`), with the camera ID and, for fingerprint and NFC events, whether a `ulpId` is present. The payload and identifiers are never logged (#21).
+- With debug logging on, the controller now logs the type of each Protect event it doesn't use yet, with the camera ID. The payload and identifiers are never logged (#21).
 - The Event Stream is created and kept open when there is a doorbell or a Glass Break device.
-- The Doorbell reports two buttons (`numberOfButtons` 2). Button 1 is still the ring.
+- The Doorbell reports four buttons (`numberOfButtons` 4). Button 1 is still the ring.
 
 ### Removed
 - Doorbell 0.2.1: the preference to ignore repeat package detections. A hub test showed Protect raises one event per package, so it was never needed. Saving the Doorbell's Preferences clears the old setting.
